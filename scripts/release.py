@@ -56,15 +56,22 @@ def main():
     manifest_path = directory / "release.json"
     zip_path = directory / f"AgentWatchMac-{version}.zip"
 
+    derived = ROOT / ".build" / "upstream-release"
+    signer = derived / "SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
+    appcast = ROOT / "appcast.xml"
+    assert "SURequireSignedFeed: true" in project, "Installed apps must require a signed feed"
+
     def verify_signature(signature):
         run("swift", "scripts/verify-update.swift", public_key, signature, str(zip_path))
+
+    def verify_feed():
+        run("swift", "scripts/verify-update.swift", public_key, "--feed", str(appcast))
 
     if args.action == "prepare":
         previous = [int(e.text) for e in ET.parse(ROOT / "appcast.xml").iter(f"{{{NS}}}version")]
         assert not previous or int(build) > max(previous), "Build number must increase"
         assert not directory.exists(), "Artifact directory already exists; preserve it or choose a new version"
         directory.mkdir(parents=True)
-        derived = ROOT / ".build" / "upstream-release"
         archive = directory / "AgentWatchMac.xcarchive"
         run("xcodegen", "generate")
         with (directory / "build.log").open("w") as log:
@@ -87,10 +94,13 @@ def main():
         run("codesign", "--verify", "--deep", "--strict", str(app))
         requirement = run("codesign", "-d", "-r-", str(app), capture=True)
         assert SIGNING_IDENTITY.lower() in requirement.lower(), "App is not signed with the stable certificate"
+        # The app hands the Studio key only to a helper signed like itself
+        # (StudioCredentialCallerPolicy); --deep must have signed it the same way.
+        helper_requirement = run("codesign", "-d", "-r-", str(app / "Contents/Helpers/agentwatch"), capture=True)
+        assert SIGNING_IDENTITY.lower() in helper_requirement.lower(), "Helper is not signed with the stable certificate"
         shutil.copy2(app / "Contents/Helpers/agentwatch", directory / "agentwatch")
         run(str(directory / "agentwatch"), "--help")
         run("ditto", "-c", "-k", "--keepParent", str(app), str(zip_path))
-        signer = derived / "SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
         signature = run(str(signer), "-p", str(zip_path), capture=True)
         verify_signature(signature)
         manifest = {"version": version, "build": build, "source_revision": revision,
@@ -128,7 +138,6 @@ def main():
     remote = json.loads(run("gh", "release", "view", tag, "--repo", REPO, "--json", "assets", capture=True))
     assert {a["name"]: a["digest"] for a in remote["assets"]} == {p.name: "sha256:" + sha(p) for p in assets}, "Uploaded assets differ"
     run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
-    appcast = ROOT / "appcast.xml"
     source = appcast.read_text()
     assert not any(e.text == version for e in ET.fromstring(source).iter(f"{{{NS}}}shortVersionString")), "Version already in feed"
     date = datetime.datetime.now(datetime.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
@@ -145,6 +154,12 @@ def main():
     updated = source.replace("<language>en</language>\n", "<language>en</language>\n" + item, 1)
     ET.fromstring(updated)
     appcast.write_text(updated)
+    # Sign the whole feed (replacing any earlier signature) with the same
+    # Keychain key as the archive, then check it against SUPublicEDKey: apps
+    # with SURequireSignedFeed ignore an unsigned or mis-signed feed.
+    run(str(signer), str(appcast))
+    verify_feed()
+    ET.fromstring(appcast.read_text())
     run("git", "add", "appcast.xml")
     run("git", "commit", "-m", f"Publish Sparkle feed for {tag}")
     run("git", "push", "origin", "main")

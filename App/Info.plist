@@ -32,7 +32,11 @@
 	<string>https://raw.githubusercontent.com/Vt-mmm/agentwatch/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>ynaSo3Ac+GxZgbfaRN57FgCzf9mXsbUWeKPXUzg8msE=</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

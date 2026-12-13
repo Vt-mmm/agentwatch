@@ -9,7 +9,8 @@ packages:
     path: .
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: 2.6.4
+    # 2.9 is the first release that validates signed feeds (SURequireSignedFeed).
+    from: 2.9.0
 targets:
   AgentWatchCLI:
     type: tool
@@ -69,6 +70,11 @@ targets:
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 3600
         SUPublicEDKey: "ynaSo3Ac+GxZgbfaRN57FgCzf9mXsbUWeKPXUzg8msE="
+        # SEC1 L20: refuse an appcast that is not signed with SUPublicEDKey
+        # (Sparkle >= 2.9; needs SUVerifyUpdateBeforeExtraction). release.py
+        # signs appcast.xml with sign_update and verifies it before pushing.
+        SURequireSignedFeed: true
+        SUVerifyUpdateBeforeExtraction: true
     settings:
       MARKETING_VERSION: "0.15.21"
       CURRENT_PROJECT_VERSION: "01521"

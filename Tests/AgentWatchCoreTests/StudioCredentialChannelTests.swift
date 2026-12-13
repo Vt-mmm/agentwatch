@@ -1,4 +1,5 @@
 import XCTest
+import Security
 @testable import AgentWatchCore
 
 final class StudioCredentialChannelTests: XCTestCase {
@@ -127,5 +128,72 @@ final class StudioCredentialChannelTests: XCTestCase {
         XCTAssertTrue(replacement.start())
         defer { replacement.stop() }
         XCTAssertEqual(StudioCredentialChannel.request(profileID: "a", path: path), "as_live_recovered_fixture")
+    }
+}
+
+/// SEC1 L20: the socket answers only a caller whose code signature passes the
+/// app's pin; a same-user process that fails it gets "no".
+final class StudioCredentialCallerTests: XCTestCase {
+    private func socketPath() -> String {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("awp-\(UUID().uuidString.prefix(8))")
+        try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory.appendingPathComponent("s").path
+    }
+
+    func testCallerSignedByAnotherCertificateGetsNoKey() {
+        let path = socketPath()
+        // No real certificate has this SHA-1: the test runner cannot satisfy it.
+        let pinned = StudioCredentialCallerPolicy(requirement: StudioCredentialCallerPolicy.requirement(leafSHA1: String(repeating: "ab", count: 20)))
+        let server = StudioCredentialServer(path: path, callers: pinned) { _ in "as_live_synthetic_fixture" }
+        XCTAssertTrue(server.start())
+        defer { server.stop() }
+        XCTAssertNil(StudioCredentialChannel.request(profileID: "profile-a", path: path))
+    }
+
+    func testCallerThatSatisfiesThePinGetsTheKey() throws {
+        // The peer here is the xctest runner (ad hoc signed in Xcode 27, so it
+        // has no certificate): pin to its cdhash. This runs the same audit
+        // token -> SecCode -> requirement check a release build runs with
+        // `certificate leaf = H"..."`.
+        var pair: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair), 0)
+        defer { close(pair[0]); close(pair[1]) }
+        let token = try XCTUnwrap(StudioCredentialCallerPolicy.peerAuditToken(pair[0]))
+        var runner: SecCode?
+        XCTAssertEqual(SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: withUnsafeBytes(of: token) { Data($0) }] as CFDictionary, [], &runner), errSecSuccess)
+        var runnerStatic: SecStaticCode?
+        XCTAssertEqual(SecCodeCopyStaticCode(try XCTUnwrap(runner), [], &runnerStatic), errSecSuccess)
+        var info: CFDictionary?
+        XCTAssertEqual(SecCodeCopySigningInformation(try XCTUnwrap(runnerStatic), [], &info), errSecSuccess)
+        let cdhash = try XCTUnwrap((info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data)
+        let path = socketPath()
+        let pinned = StudioCredentialCallerPolicy(requirement: "cdhash H\"\(cdhash.map { String(format: "%02x", $0) }.joined())\"")
+        let server = StudioCredentialServer(path: path, callers: pinned) { _ in "as_live_synthetic_fixture" }
+        XCTAssertTrue(server.start())
+        defer { server.stop() }
+        XCTAssertEqual(StudioCredentialChannel.request(profileID: "profile-a", path: path), "as_live_synthetic_fixture")
+    }
+
+    func testBrokenRequirementFailsClosed() {
+        let path = socketPath()
+        let server = StudioCredentialServer(path: path, callers: StudioCredentialCallerPolicy(requirement: "this is not a requirement")) { _ in "as_live_synthetic_fixture" }
+        XCTAssertTrue(server.start())
+        defer { server.stop() }
+        XCTAssertNil(StudioCredentialChannel.request(profileID: "profile-a", path: path))
+    }
+
+    func testRequirementPinsOnlyAWellFormedLeafDigest() {
+        XCTAssertEqual(StudioCredentialCallerPolicy.requirement(leafSHA1: "80D3F43941EFBF4012248EDE9DDA5A9F53F0F1CB"),
+                       "certificate leaf = H\"80d3f43941efbf4012248ede9dda5a9f53f0f1cb\"")
+        XCTAssertNil(StudioCredentialCallerPolicy.requirement(leafSHA1: "80d3"))
+        XCTAssertNil(StudioCredentialCallerPolicy.requirement(leafSHA1: String(repeating: "z", count: 40)))
+        XCTAssertNil(StudioCredentialCallerPolicy.requirement(leafSHA1: "\" or anchor apple or H\"00000000000000000000"))
+    }
+
+    func testUnsignedOrAdHocProcessFallsBackToSameUserOnly() {
+        // swift test builds are ad hoc signed: no certificate to pin.
+        XCTAssertNil(StudioCredentialCallerPolicy.selfLeafCertificateSHA1())
+        XCTAssertNil(StudioCredentialCallerPolicy.signedLikeThisApp().requirement)
     }
 }

@@ -9,9 +9,11 @@ import Darwin
 /// cannot. It asks the app first, then tries its own noninteractive Keychain read.
 ///
 /// Boundary: the socket file is 0600 and the server checks the peer's user id.
-/// Any process of the same user could already run the helper, so this adds no
-/// new reader. Only saved, unblocked direct profiles are served. This is not
-/// the managed broker and does not isolate agent tools running as this user.
+/// A signed release build also pins the caller's code signature to the app's
+/// own certificate (`StudioCredentialCallerPolicy`), so only the bundled helper
+/// can read the socket. Any process of the same user could still run that
+/// helper. Only saved, unblocked direct profiles are served. This is not the
+/// managed broker and does not isolate agent tools running as this user.
 public enum StudioCredentialChannel {
     public static var socketPath: String {
         AgentWatchIdentity.applicationSupportDirectory().path + "/studio-credential.sock"
@@ -86,14 +88,20 @@ public enum StudioCredentialChannel {
 public final class StudioCredentialServer: @unchecked Sendable {
     private let path: String
     private let provider: @Sendable (String) -> String?
+    private let callers: StudioCredentialCallerPolicy
     private let queue = DispatchQueue(label: "com.vtamm.agentwatch.studio-credential", qos: .userInitiated)
     private let lock = NSLock()
     private var listener: Int32 = -1
     private var lease: StudioSocketLease?
     private var generation = UUID()
 
-    public init(path: String = StudioCredentialChannel.socketPath, provider: @escaping @Sendable (String) -> String?) {
+    /// `callers` defaults to the app's own signing certificate (same user only
+    /// for ad hoc builds).
+    public init(path: String = StudioCredentialChannel.socketPath,
+                callers: StudioCredentialCallerPolicy = .signedLikeThisApp(),
+                provider: @escaping @Sendable (String) -> String?) {
         self.path = path
+        self.callers = callers
         self.provider = provider
     }
 
@@ -161,6 +169,9 @@ public final class StudioCredentialServer: @unchecked Sendable {
         defer { close(client) }
         var uid = uid_t(), gid = gid_t()
         guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { return }
+        // Refuse with "no" so a pinned-out caller (an older helper, a dev build)
+        // falls back to its own Keychain read at once instead of timing out.
+        guard callers.allows(client: client) else { _ = StudioCredentialChannel.send(client, "no\n"); return }
         StudioCredentialChannel.configure(client, timeout: 2)
         guard let line = StudioCredentialChannel.readLine(client, limit: 256), line.hasPrefix("credential ") else { return }
         guard isActive(generation) else { return }

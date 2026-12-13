@@ -1,2 +1,4 @@
 # Scripts that run in Linux keep LF on every checkout.
 *.sh text eol=lf
+# The released installer is hashed into the signed SHA256SUMS: same bytes on every checkout.
+windows/install.ps1 text eol=lf

@@ -8,12 +8,26 @@ namespace AgentWatch;
 // the same file. Releases ship several times a day: the app asks every hour.
 public static class ReleaseCheck
 {
+    // Only says which version is newest. What runs is never taken from main:
+    // SignedUpdate fetches that release's own install.ps1 by tag and checks it
+    // against the Ed25519-signed SHA256SUMS first (SEC1 T7).
     public static readonly Uri Feed = new("https://raw.githubusercontent.com/Vt-mmm/agentwatch/main/windows/Directory.Build.props");
+    // Shown when the dialog cannot start PowerShell; the installer checks the
+    // release signature itself before it replaces anything.
     public const string InstallCommand = "irm https://raw.githubusercontent.com/Vt-mmm/agentwatch/main/windows/install.ps1 | iex";
-    // What the update dialog runs: a failed update keeps its window open with
+
+    // What the update dialog runs: the verified installer of that release,
+    // read as UTF-8 (Windows PowerShell 5.1 reads a BOM-less -File as ANSI)
+    // and pinned to its version. A failed update keeps its window open with
     // the reason, instead of closing before the member can read it.
-    public const string UpdaterCommand = "try { " + InstallCommand + " } catch { Write-Host $_.Exception.Message -ForegroundColor Red; "
-        + "Write-Host 'Chưa cập nhật được. Agent Watch đang dùng vẫn giữ nguyên; thử lại sau hoặc chạy lại lệnh cài.'; Read-Host 'Nhấn Enter để đóng' }";
+    public static string UpdaterCommand(PreparedUpdate update)
+    {
+        var path = update.ScriptPath.Replace("'", "''");
+        var version = $"{update.Version.Major}.{update.Version.Minor}.{update.Version.Build}";
+        return "try { & ([scriptblock]::Create([IO.File]::ReadAllText('" + path + "', [Text.Encoding]::UTF8))) -ReleaseVersion '" + version + "' } "
+            + "catch { Write-Host $_.Exception.Message -ForegroundColor Red; "
+            + "Write-Host 'Chưa cập nhật được. Agent Watch đang dùng vẫn giữ nguyên; thử lại sau hoặc chạy lại lệnh cài.'; Read-Host 'Nhấn Enter để đóng' }";
+    }
     public static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
     public static Version? Installed(Assembly? assembly = null)

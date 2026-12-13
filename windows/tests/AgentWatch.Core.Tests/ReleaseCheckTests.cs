@@ -27,12 +27,11 @@ public class ReleaseCheckTests
     }
 
     [Fact]
-    public void UpdaterRunsTheInstallerAndKeepsAFailureOnScreen()
+    public void ManualCommandIsTheCheckingInstaller()
     {
-        // The dialog passes it inside -Command "..." to powershell.exe.
-        Assert.DoesNotContain('"', ReleaseCheck.UpdaterCommand);
-        Assert.Contains(ReleaseCheck.InstallCommand, ReleaseCheck.UpdaterCommand);
-        Assert.Contains("Read-Host", ReleaseCheck.UpdaterCommand);
+        // Shown only when PowerShell cannot be started; install.ps1 verifies
+        // the signed SHA256SUMS before it replaces anything.
+        Assert.Equal("irm https://raw.githubusercontent.com/Vt-mmm/agentwatch/main/windows/install.ps1 | iex", ReleaseCheck.InstallCommand);
     }
 
     [Fact]

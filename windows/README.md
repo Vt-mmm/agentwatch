@@ -22,7 +22,7 @@ Chọn **1** để cài đầy đủ hoặc **2** để chỉ cập nhật Agent
 
 **Cập nhật:** chạy lại đúng lệnh trên. Những bước đã xong được bỏ qua; Piagent và Agent Watch được cập nhật. Kết nối đã lưu được giữ lại; wizard cho phép kiểm tra lại và áp dụng cho Ubuntu đã chọn. Khi cập nhật, các phiên công ty đang dùng Agent Watch sẽ dừng; mở lại Piagent sau khi xong.
 
-Agent Watch là bản nội bộ chưa ký số: nếu Windows SmartScreen cảnh báo, chọn *More info → Run anyway*.
+Agent Watch là bản nội bộ chưa ký Authenticode: nếu Windows SmartScreen cảnh báo, chọn *More info → Run anyway*. Trình cài vẫn kiểm chữ ký Ed25519 của bản phát hành trước khi thay app.
 
 ### Dùng hằng ngày
 
@@ -67,4 +67,35 @@ Chỉ cài hoặc cập nhật Agent Watch (không đụng tới Ubuntu): `irm h
 dotnet test windows/AgentWatch.Windows.sln
 ```
 
-Core và CLI build và test được trên macOS/Linux (`AGENTWATCH_DATA_DIR` thay DPAPI khi test); app WPF build được ở mọi nơi nhưng chỉ chạy trên Windows. Bản phát hành: tag `windows-vX.Y.Z` trên `main`, workflow `windows` build bản x64 và arm64 rồi tạo GitHub Release.
+Core và CLI build và test được trên macOS/Linux (`AGENTWATCH_DATA_DIR` thay DPAPI khi test); app WPF build được ở mọi nơi nhưng chỉ chạy trên Windows. Bản phát hành: tag `windows-vX.Y.Z` trên `main`, workflow `windows` build bản x64 và arm64 rồi tạo GitHub Release **nháp**.
+
+### Ký bản phát hành (bắt buộc)
+
+App và `install.ps1` chỉ cài một bản khi `SHA256SUMS` của bản đó có chữ ký Ed25519 hợp lệ bằng khoá phát hành. Chữ ký phủ `agentwatch-windows-release\n<tag>\n` + nội dung `SHA256SUMS`, nên không mang được sang tag khác. `SHA256SUMS` ghi mã kiểm của hai file zip và của `install.ps1` của chính bản đó. Khi cập nhật, app tải `install.ps1` theo đúng tag, kiểm khớp danh sách đã ký rồi mới chạy; app không còn chạy `install.ps1` từ nhánh `main`.
+
+Một lần, khi triển khai (trên máy giữ khoá, không trong CI):
+
+```bash
+swift scripts/sign-windows-release.swift keygen
+```
+
+Lệnh tạo `~/.config/agentwatch-signing/windows-release-ed25519.key` (quyền 600, không bao giờ để trong repo) và in khoá công khai. Dán khoá công khai vào `ReleaseSigning.PublicKey` (`src/AgentWatch.Core/ReleaseSigning.cs`) và `Get-AgentWatchReleaseKey` (`install.ps1`), rồi commit. Sao lưu khoá riêng ở nơi an toàn: mất khoá thì các bản đã cài không tự cập nhật được nữa, phải cài lại bằng lệnh cài. Không chạy lại `keygen`.
+
+Mỗi bản phát hành, sau khi workflow tạo release nháp:
+
+```bash
+gh release download windows-vX.Y.Z --repo Vt-mmm/agentwatch --pattern SHA256SUMS --pattern install.ps1 --dir /tmp/aw-sign
+git show windows-vX.Y.Z:windows/install.ps1 | shasum -a 256   # phải khớp dòng install.ps1 trong SHA256SUMS
+swift scripts/sign-windows-release.swift sign windows-vX.Y.Z /tmp/aw-sign/SHA256SUMS
+gh release upload windows-vX.Y.Z /tmp/aw-sign/SHA256SUMS.sig --repo Vt-mmm/agentwatch
+gh release edit windows-vX.Y.Z --repo Vt-mmm/agentwatch --draft=false --latest=false
+```
+
+Tag phát hành bị CI chặn khi `ReleaseSigning.PublicKey` còn trống. Bản cài cũ (0.1.19 trở về trước) vẫn cập nhật qua `install.ps1` của `main`, và bản này đã tự kiểm chữ ký.
+
+### Authenticode (khi mua chứng chỉ)
+
+Chưa ký Authenticode vì cần chứng chỉ ký mã mua từ một CA (OV hoặc EV). Khi có:
+
+1. Lưu chứng chỉ `.pfx` (base64) vào secret `AGENTWATCH_CODESIGN_PFX` và mật khẩu vào `AGENTWATCH_CODESIGN_PASSWORD`: bước Publish sẽ ký `AgentWatchApp.exe` và `agentwatch.exe` bằng `signtool`.
+2. Đặt thumbprint SHA-1 của chứng chỉ vào `Get-AgentWatchAuthenticodeThumbprint` trong `install.ps1`: từ đó trình cài từ chối exe không ký hoặc ký bằng chứng chỉ khác.

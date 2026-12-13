@@ -27,6 +27,15 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Test
         run: dotnet test windows/AgentWatch.Windows.sln -c Release
+      # SEC1 T7: a release tag needs the release public key in the app and
+      # installer; without it every copy of that release refuses to update.
+      - name: Release key is set (tags only)
+        if: startsWith(github.ref, 'refs/tags/windows-v')
+        shell: pwsh
+        run: |
+          if (-not (Select-String -Path windows/src/AgentWatch.Core/ReleaseSigning.cs -Pattern 'public const string PublicKey = "[A-Za-z0-9+/]{43}=";' -Quiet)) {
+            throw "ReleaseSigning.PublicKey is empty: generate the release key (scripts/sign-windows-release.swift keygen) and commit its public key first."
+          }
       - name: Installer fixtures (Windows PowerShell 5.1)
         shell: powershell
         run: ./windows/tests/install.Tests.ps1
@@ -42,16 +51,37 @@ jobs:
             dotnet publish windows/src/AgentWatch.Cli -c Release -r $rid --self-contained -o $out
             # Both programs must survive the shared folder (names are case-insensitive here).
             foreach ($exe in "AgentWatchApp.exe", "agentwatch.exe") { if (-not (Test-Path "$out/$exe")) { throw "$exe missing from $out" } }
+            # Authenticode, once a code-signing certificate is bought: store it
+            # as the AGENTWATCH_CODESIGN_PFX (base64) and AGENTWATCH_CODESIGN_PASSWORD
+            # secrets and set Get-AgentWatchAuthenticodeThumbprint in install.ps1.
+            if ($env:AGENTWATCH_CODESIGN_PFX) {
+              $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+              [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:AGENTWATCH_CODESIGN_PFX))
+              try {
+                $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+                foreach ($exe in "AgentWatchApp.exe", "agentwatch.exe") {
+                  & $signtool.FullName sign /f $pfx /p $env:AGENTWATCH_CODESIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$out/$exe"
+                  if ($LASTEXITCODE -ne 0) { throw "signtool failed for $exe" }
+                }
+              } finally { Remove-Item $pfx -Force }
+            } else { Write-Host "No code-signing certificate configured: executables are not Authenticode-signed." }
             Compress-Archive -Path "$out/*" -DestinationPath "windows/publish/AgentWatch-$rid.zip"
           }
+          # The release's own installer: Agent Watch runs exactly this file
+          # after checking it against the signed list (SEC1 T7).
+          Copy-Item windows/install.ps1 windows/publish/install.ps1
           # LF line endings, so `shasum -c` and `sha256sum -c` read it too.
-          $sums = Get-FileHash windows/publish/*.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)`n" }
+          $sums = Get-FileHash windows/publish/*.zip, windows/publish/install.ps1 -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)`n" }
           [IO.File]::WriteAllText("$PWD/windows/publish/SHA256SUMS", -join $sums)
+        env:
+          AGENTWATCH_CODESIGN_PFX: ${{ secrets.AGENTWATCH_CODESIGN_PFX }}
+          AGENTWATCH_CODESIGN_PASSWORD: ${{ secrets.AGENTWATCH_CODESIGN_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: agentwatch-windows
           path: |
             windows/publish/*.zip
+            windows/publish/install.ps1
             windows/publish/SHA256SUMS
           # CI builds are kept a week; releases keep their own assets.
           retention-days: 7
@@ -100,6 +130,11 @@ jobs:
         env:
           AGENTWATCH_NO_LAUNCH: "1"
         run: |
+          # The installer refuses unsigned releases (SEC1 T7): skip until this
+          # branch carries the release key and a signed release is published.
+          if (-not (Select-String -Path windows/install.ps1 -Pattern "function Get-AgentWatchReleaseKey \{ return '.+' \}" -Quiet)) {
+            Write-Host "::warning::No release key in install.ps1 yet; skipping the install from the published release."; exit 0
+          }
           Invoke-Expression ([IO.File]::ReadAllText("${{ github.workspace }}\windows\install.ps1"))
           $cli = Join-Path $env:LOCALAPPDATA "AgentWatch\app\agentwatch.exe"
           & $cli --version
@@ -190,6 +225,9 @@ jobs:
         env:
           AGENTWATCH_NO_LAUNCH: "1"
         run: |
+          if (-not (Select-String -Path windows/install.ps1 -Pattern "function Get-AgentWatchReleaseKey \{ return '.+' \}" -Quiet)) {
+            Write-Host "::warning::No release key in install.ps1 yet; skipping the update from the published release."; exit 0
+          }
           $install = [IO.File]::ReadAllText("${{ github.workspace }}\windows\install.ps1")
           Invoke-Expression $install
           $app = Join-Path $env:LOCALAPPDATA "AgentWatch\app"
@@ -244,6 +282,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         # Block scalar: the command contains ": ", which ends a plain one.
         # Never "latest": that link is the macOS download.
+        # A draft: installers and the app ignore it until the owner signs
+        # SHA256SUMS offline (scripts/sign-windows-release.swift), uploads
+        # SHA256SUMS.sig and publishes it (windows/README.md, SEC1 T7).
         run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Watch for Windows ${TAG#windows-v}" --latest=false \
-            --notes "Agent Watch for Windows. Install: see windows/README.md." *.zip SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Watch for Windows ${TAG#windows-v}" --latest=false --draft \
+            --notes "Agent Watch for Windows. Install: see windows/README.md." *.zip install.ps1 SHA256SUMS

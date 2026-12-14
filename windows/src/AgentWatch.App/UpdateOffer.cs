@@ -25,7 +25,7 @@ sealed class UpdateOffer
         timer.Start();
     }
 
-    static string UpdatesDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentWatch", "updates");
+    static string UpdatesDirectory => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentWatch", "updates");
 
     async Task CheckAsync()
     {

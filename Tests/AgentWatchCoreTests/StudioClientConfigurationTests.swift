@@ -20,6 +20,14 @@ final class StudioClientConfigurationTests: XCTestCase {
         try Data(#"{"models":{"claude-sonnet-5-5":{"id":"claude-sonnet-5-5","native":true}}}"#.utf8).write(to: data)
         let native = try StudioClientConfiguration.catalogModel(for: m, piExecutable: binary)
         XCTAssertTrue(String(decoding: native, as: UTF8.self).contains("native"))
+        for (id, input, cacheRead) in [("claude-opus-5-6", 4.0, 0.2), ("claude-sonnet-5-6", 2.0, 0.1)] {
+            m.providerModel = id
+            let added = try XCTUnwrap(JSONSerialization.jsonObject(with: StudioClientConfiguration.catalogModel(for: m, piExecutable: binary)) as? [String: Any])
+            XCTAssertEqual(added["id"] as? String, id)
+            XCTAssertEqual(added["contextWindow"] as? Int, 1_000_000)
+            let cost = try XCTUnwrap(added["cost"] as? [String: Any])
+            XCTAssertEqual(cost["input"] as? Double, input); XCTAssertEqual(cost["cacheRead"] as? Double, cacheRead)
+        }
         m.providerModel = "claude-sonnet-unreviewed"
         XCTAssertThrowsError(try StudioClientConfiguration.catalogModel(for: m, piExecutable: binary))
     }
@@ -28,7 +36,7 @@ final class StudioClientConfigurationTests: XCTestCase {
         let quote = try XCTUnwrap(Pricing.requestQuote(modelID: "claude-sonnet-5-5", inputContext: 900_000, serviceTier: nil, isSingleRequest: true))
         XCTAssertEqual(quote.price, Price(input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5))
         XCTAssertEqual(Pricing.quote(forModelId: "claude-opus-5-5")?.price.input, 4)
-        XCTAssertNil(Pricing.quote(forModelId: "claude-sonnet-5-6"))
+        XCTAssertNil(Pricing.quote(forModelId: "claude-sonnet-5-60"))
     }
     func root() throws -> URL {
         let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/agentwatch-config-tests/" + UUID().uuidString)

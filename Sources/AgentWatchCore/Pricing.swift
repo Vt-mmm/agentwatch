@@ -45,7 +45,7 @@ public enum ModelFamily: String, Sendable, CaseIterable, Codable {
 public enum Pricing {
     /// Version is carried into exports/audit logs so old reports remain
     /// explainable after providers change their public prices.
-    public static let versionLabel = "official-list-2026-09-06+claude-55-2026-09-29+gpt-6x-2026-11-18"
+    public static let versionLabel = "official-list-2026-09-06+claude-55-2026-09-29+gpt-6x-2026-11-18+claude-56-gpt-63-2026-12-22"
 
     /// Family fallbacks are retained for backwards-compatible tests and older
     /// Claude aliases. Production cost calculation uses `quote(forModelId:)`
@@ -76,9 +76,9 @@ public enum Pricing {
                                     isSingleRequest: Bool) -> PriceQuote? {
         let model = modelID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let base = quote(forModelId: model) else { return nil }
-        let modernOpenAI: Set<String> = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
-        let flatLongClaude: Set<String> = ["claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
-                                          "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5", "claude-fable-5", "claude-fable-5-1"]
+        let modernOpenAI: Set<String> = ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
+        let flatLongClaude: Set<String> = ["claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6",
+                                          "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-fable-5", "claude-fable-5-1"]
         var inputMultiplier = 1.0, outputMultiplier = 1.0, tierMultiplier = 1.0
         if modernOpenAI.contains(model) {
             if inputContext > 272_000 {
@@ -111,6 +111,8 @@ public enum Pricing {
         // GPT-6.2 (released 2026-11-17, checked 2026-11-18):
         // developers.openai.com/api/docs/models/gpt-6.2-astra and /gpt-6.2-sol.
         // GPT-6.1 Sol, GPT-6 Sol and GPT-6 Luna match Agent Studio's reviewed price book.
+        // GPT-6.3 Astra (released 2026-12-11): GPT-6.2 Astra's rates, /gpt-6.3-astra.
+        "gpt-6.3-astra": Price(input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10),
         "gpt-6.2-astra": Price(input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10),
         "gpt-6.2-sol": Price(input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5),
         "gpt-6.1-sol": Price(input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5),
@@ -136,6 +138,10 @@ public enum Pricing {
         "claude-opus-4-1": Price(input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75),
         "claude-opus-4-1-20250805": Price(input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75),
         "claude-opus-4-20250514": Price(input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75),
+        // Claude Opus 5.6 and Sonnet 5.6 (released 2026-12-21, checked 2026-12-22):
+        // platform.claude.com/docs/en/models/opus-5-6/overview and /sonnet-5-6/overview.
+        "claude-opus-5-6": Price(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5),
+        "claude-sonnet-5-6": Price(input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5),
         "claude-sonnet-5-5": Price(input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5),
         "claude-opus-5-5": Price(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5),
         "claude-sonnet-5": Price(input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5),

@@ -95,6 +95,16 @@ final class UsageAccountingTests: XCTestCase {
         XCTAssertNil(Pricing.quote(forModelId: "gpt-6.1-terra"))
     }
 
+    func testClaude56AndGPT63HaveListPrices() {
+        let opus = Pricing.requestQuote(modelID: "claude-opus-5-6", inputContext: 900_000, serviceTier: nil, isSingleRequest: true)
+        XCTAssertEqual(opus?.price, Price(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5), "no long-context tier")
+        let sonnet = Pricing.requestQuote(modelID: "claude-sonnet-5-6", inputContext: 900_000, serviceTier: nil, isSingleRequest: true)
+        XCTAssertEqual(sonnet?.price, Price(input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5))
+        let astra = Pricing.requestQuote(modelID: "gpt-6.3-astra", inputContext: 300_000, serviceTier: nil, isSingleRequest: true)
+        XCTAssertEqual(astra?.price, Price(input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20))
+        XCTAssertNil(Pricing.quote(forModelId: "claude-opus-5-60"))
+    }
+
     func testCacheWriteTTLPricesOnlyOneHourSubsetAtOneHourRate() {
         let request = entry("cache", tokens: UsageTokens(input: 0, output: 0, cacheWrite: 200, cacheWrite1h: 100))
         XCTAssertEqual(NSDecimalNumber(decimal: request.estimatedUSD!).doubleValue, 0.000975, accuracy: 1e-12)

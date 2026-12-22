@@ -8,6 +8,14 @@
         <description>Most recent changes for AgentWatch macOS.</description>
         <language>en</language>
         <item>
+            <title>Version 0.15.22</title>
+            <sparkle:version>01522</sparkle:version>
+            <sparkle:shortVersionString>0.15.22</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <pubDate>Tue, 22 Dec 2026 01:25:22 +0000</pubDate>
+            <enclosure url="https://github.com/Vt-mmm/agentwatch/releases/download/v0.15.22/AgentWatchMac-0.15.22.zip" sparkle:edSignature="M77XGMQXCmci5jB/11TQxaPgEHQx5pAUn8Mf2EaQN/PwYr65F9OyXxZSIoHmodHRb6C8Tuji18juPUtM7ZR6Cg==" length="14041408" type="application/octet-stream"/>
+        </item>
+        <item>
             <title>Version 0.15.21</title>
             <sparkle:version>01521</sparkle:version>
             <sparkle:shortVersionString>0.15.21</sparkle:shortVersionString>

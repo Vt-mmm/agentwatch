@@ -1,13 +1,15 @@
 name: windows
 
 # Agent Watch for Windows: tests on every change, and on a windows-v* tag a
-# release with self-contained builds (x64 and arm64; no .NET install needed).
+# draft release with self-contained builds (x64 and arm64; no .NET install
+# needed). The release Mac signs and publishes it (docs/releases.md): the
+# signing key is not here.
 on:
   pull_request:
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "scripts/windows-release.py", "scripts/tests/test_windows_release.py", ".github/workflows/windows.yml"]
   push:
     branches: [main]
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "scripts/windows-release.py", "scripts/tests/test_windows_release.py", ".github/workflows/windows.yml"]
     tags: ["windows-v*"]
   workflow_dispatch:
 
@@ -26,6 +28,14 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "8.0.x"
+      - name: A release needs the real release key and the tagged version
+        if: startsWith(github.ref, 'refs/tags/windows-v')
+        shell: bash
+        run: |
+          python scripts/windows-release.py check-key
+          grep -qF "<Version>${GITHUB_REF_NAME#windows-v}</Version>" windows/Directory.Build.props
+      - name: Signing tool
+        run: python -m unittest scripts/tests/test_windows_release.py
       - name: Test
         run: dotnet test windows/AgentWatch.Windows.sln -c Release
       - name: Installer fixtures (Windows PowerShell 5.1)
@@ -42,7 +52,7 @@ jobs:
             dotnet publish windows/src/AgentWatch.App -c Release -r $rid --self-contained -o $out
             dotnet publish windows/src/AgentWatch.Cli -c Release -r $rid --self-contained -o $out
             # Both programs must survive the shared folder (names are case-insensitive here).
-            foreach ($exe in "AgentWatchApp.exe", "agentwatch.exe") { if (-not (Test-Path "$out/$exe")) { throw "$exe missing from $out" } }
+            foreach ($file in "AgentWatchApp.exe", "agentwatch.exe", "setup/install.ps1", "setup/setup.ps1", "setup/setup-ubuntu.sh") { if (-not (Test-Path "$out/$file")) { throw "$file missing from $out" } }
             Compress-Archive -Path "$out/*" -DestinationPath "windows/publish/AgentWatch-$rid.zip"
           }
           # LF line endings, so `shasum -c` and `sha256sum -c` read it too.
@@ -61,6 +71,7 @@ jobs:
   # PowerShell 5.1, a fresh Ubuntu in WSL whose only user is root, twice (the
   # second run is the update path). Agent Watch is skipped: no connection code.
   setup:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
@@ -96,14 +107,23 @@ jobs:
         run: |
           Invoke-Expression ([IO.File]::ReadAllText("$env:AGENTWATCH_SETUP_BASE\setup.ps1"))
           Invoke-Expression ([IO.File]::ReadAllText("$env:AGENTWATCH_SETUP_BASE\setup.ps1"))
+      # This build as a release, signed with a throwaway key that only this
+      # job's copy of the installer carries.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agentwatch-windows
+          path: ${{ runner.temp }}/release
+      - name: Sign this build with a throwaway key
+        shell: bash
+        run: ./windows/tests/throwaway-release.sh "$RUNNER_TEMP"
       # Step 4 needs a Studio for the connection code; its install half and
       # the CLI's refusals run here, in Windows PowerShell 5.1.
-      - name: Agent Watch installs from the latest windows-v release
+      - name: Agent Watch installs from a signed release
         shell: powershell
         env:
           AGENTWATCH_NO_LAUNCH: "1"
         run: |
-          Invoke-Expression ([IO.File]::ReadAllText("${{ github.workspace }}\windows\install.ps1"))
+          & ([scriptblock]::Create([IO.File]::ReadAllText("$env:RUNNER_TEMP\signed-install.ps1"))) -ReleaseVersion $env:AGENTWATCH_TEST_VERSION
           $cli = Join-Path $env:LOCALAPPDATA "AgentWatch\app\agentwatch.exe"
           & $cli --version
           if ($LASTEXITCODE -ne 0) { throw "agentwatch.exe does not run" }
@@ -150,6 +170,7 @@ jobs:
   # The tray app: one instance per user, and a second start (the Start-menu
   # entry while it runs in the background) brings its window forward.
   app:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -190,13 +211,22 @@ jobs:
           path: windows/tests/artifacts/
           if-no-files-found: ignore
           retention-days: 7
+      # This build as a release, signed with a throwaway key that only this
+      # job's copy of the installer carries.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agentwatch-windows
+          path: ${{ runner.temp }}/release
+      - name: Sign this build with a throwaway key
+        shell: bash
+        run: ./windows/tests/throwaway-release.sh "$RUNNER_TEMP"
       - name: Updating replaces the running app and broker
         shell: powershell
         env:
           AGENTWATCH_NO_LAUNCH: "1"
         run: |
-          $install = [IO.File]::ReadAllText("${{ github.workspace }}\windows\install.ps1")
-          Invoke-Expression $install
+          $install = [scriptblock]::Create([IO.File]::ReadAllText("$env:RUNNER_TEMP\signed-install.ps1"))
+          & $install -ReleaseVersion $env:AGENTWATCH_TEST_VERSION
           $app = Join-Path $env:LOCALAPPDATA "AgentWatch\app"
           Start-Process (Join-Path $app "AgentWatchApp.exe") -ArgumentList "--background"
           # The broker Piagent in WSL keeps open: it waits on its standard input.
@@ -211,11 +241,18 @@ jobs:
           }
           Start-Sleep 6
           if (@(Get-Process AgentWatchApp).Count -ne 1 -or @($brokers | Where-Object HasExited).Count) { throw "the app and both brokers should be running" }
-          Invoke-Expression $install
+          & $install -ReleaseVersion $env:AGENTWATCH_TEST_VERSION
           if (Get-Process AgentWatchApp, agentwatch, holder -ErrorAction SilentlyContinue) { throw "something from the old copy kept running" }
           if (Test-Path (Join-Path $app "holder.exe")) { throw "the old copy was not replaced" }
           if (-not (Test-Path (Join-Path $app "AgentWatchApp.exe"))) { throw "the update left no app" }
           if (Get-ChildItem (Split-Path $app) -Directory -Filter "app-*") { throw "the unpacked copy was left behind" }
+          # One changed byte in the package: refused, and the app stays.
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\releases" -Recurse -Filter "AgentWatch-win-x64.zip"
+          $bytes = [IO.File]::ReadAllBytes($zip.FullName); $bytes[1000] = $bytes[1000] -bxor 1; [IO.File]::WriteAllBytes($zip.FullName, $bytes)
+          $refused = $null
+          try { & $install -ReleaseVersion $env:AGENTWATCH_TEST_VERSION } catch { $refused = $_.Exception.Message }
+          if ("$refused" -notmatch "checksum mismatch") { throw "a changed package was not refused: $refused" }
+          if (-not (Test-Path (Join-Path $app "AgentWatchApp.exe"))) { throw "the refused update removed the app" }
 
   # The Ubuntu half alone on a stock Ubuntu 24.04 VM, where AppArmor restricts
   # the user namespaces the sandbox needs.
@@ -235,22 +272,41 @@ jobs:
           grep -qx SANDBOX-OK setup.log
           grep -q '^PIAGENT-VERSION ' setup.log
 
-  release:
+  # Records on GitHub that these exact packages came from this workflow at
+  # this commit; the release Mac checks it before signing.
+  attest:
     if: startsWith(github.ref, 'refs/tags/windows-v')
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agentwatch-windows
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "*.zip"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: agentwatch-windows
-      - name: Release
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         # Block scalar: the command contains ": ", which ends a plain one.
         # Never "latest": that link is the macOS download.
         run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Watch for Windows ${TAG#windows-v}" --latest=false \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Agent Watch for Windows ${TAG#windows-v}" --latest=false \
             --notes "Agent Watch for Windows. Install: see windows/README.md." *.zip SHA256SUMS

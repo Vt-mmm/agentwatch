@@ -7,6 +7,9 @@
     <InternalsVisibleTo Include="AgentWatch.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../release-public-key.txt" LogicalName="release-public-key.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>

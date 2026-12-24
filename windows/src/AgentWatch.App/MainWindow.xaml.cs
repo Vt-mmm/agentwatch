@@ -17,7 +17,6 @@ public partial class MainWindow : Window
     static string WslFile => Path.Combine(AgentWatchPaths.DataDirectory, "wsl.json");
     static string Broker => Path.Combine(AppContext.BaseDirectory, "agentwatch.exe");
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string SetupCommand = "irm https://raw.githubusercontent.com/Vt-mmm/agentwatch/main/windows/setup.ps1 | iex";
     bool busy, initialized, ready;
     string view = "setup", draftCode = "", checkedDistro = "", lastCheck = "Chưa kiểm tra";
     StudioConnection? preview;
@@ -320,7 +319,7 @@ public partial class MainWindow : Window
             return Task.CompletedTask;
         });
     }
-    void CopySetup(object sender, RoutedEventArgs e) => Copy(SetupCommand, "Đã sao chép. Chạy lệnh trong PowerShell rồi quay lại kiểm tra WSL.");
+    void CopySetup(object sender, RoutedEventArgs e) => Copy(ReleaseCheck.SetupCommand(AppContext.BaseDirectory), "Đã sao chép. Chạy lệnh trong PowerShell rồi quay lại kiểm tra WSL.");
     void CopyDiagnostics(object sender, RoutedEventArgs e) => Copy(DiagnosticsSummary.Text + (SupportReport.Text.Length > 0 ? "\n\n" + SupportReport.Text : ""),
         "Đã sao chép thông tin hỗ trợ, không kèm key, tên model hoặc nội dung hội thoại.");
     void CopySupportReport(object sender, RoutedEventArgs e) => Copy(SupportReport.Text, "Đã sao chép kết quả kiểm tra log.");

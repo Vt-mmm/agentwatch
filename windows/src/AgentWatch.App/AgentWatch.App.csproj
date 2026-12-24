@@ -21,6 +21,11 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Updates and setup run these copies, which came with a verified
+         release, instead of downloading a script to run. -->
+    <Content Include="../../install.ps1;../../setup.ps1;../../setup-ubuntu.sh" Link="setup/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../AgentWatch.Core/AgentWatch.Core.csproj" />
   </ItemGroup>
 </Project>

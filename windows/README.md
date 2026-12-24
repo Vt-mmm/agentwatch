@@ -20,9 +20,11 @@ Chọn **1** để cài đầy đủ hoặc **2** để chỉ cập nhật Agent
 4. Cài Agent Watch và mở wizard: Bắt đầu → nhập mã kết nối hoặc địa chỉ + key riêng → chọn và kiểm tra WSL → xem lại và **Áp dụng**. Key được che khi nhập; chỉ lưu sau khi áp dụng.
 5. Thêm mục **Piagent** vào Start menu và hỏi có mở dashboard ngay không.
 
-**Cập nhật:** chạy lại đúng lệnh trên. Những bước đã xong được bỏ qua; Piagent và Agent Watch được cập nhật. Kết nối đã lưu được giữ lại; wizard cho phép kiểm tra lại và áp dụng cho Ubuntu đã chọn. Khi cập nhật, các phiên công ty đang dùng Agent Watch sẽ dừng; mở lại Piagent sau khi xong.
+**Cập nhật:** Agent Watch tự hỏi khi có bản mới; bấm **Yes** để cập nhật. Bản mới chỉ được cài khi đúng chữ ký phát hành và không cũ hơn bản đang dùng; nếu không, máy giữ nguyên bản cũ và báo lý do. Muốn cập nhật cả Piagent và Ubuntu, chạy lại đúng lệnh trên hoặc dùng nút **Sao chép lệnh thiết lập** trong Agent Watch. Những bước đã xong được bỏ qua; Piagent và Agent Watch được cập nhật. Kết nối đã lưu được giữ lại; wizard cho phép kiểm tra lại và áp dụng cho Ubuntu đã chọn. Khi cập nhật, các phiên công ty đang dùng Agent Watch sẽ dừng; mở lại Piagent sau khi xong.
 
-Agent Watch là bản nội bộ chưa ký số: nếu Windows SmartScreen cảnh báo, chọn *More info → Run anyway*.
+Lần cài đầu tải lệnh cài thẳng từ GitHub nên dựa vào kết nối HTTPS và kho mã này; chỉ chép lệnh từ đúng trang này. Từ đó về sau, Agent Watch cập nhật bằng trình cài đi kèm trong app.
+
+File chạy chưa có chứng thư Windows: nếu Windows SmartScreen cảnh báo, chọn *More info → Run anyway*.
 
 ### Dùng hằng ngày
 
@@ -65,6 +67,8 @@ Chỉ cài hoặc cập nhật Agent Watch (không đụng tới Ubuntu): `irm h
 
 ```bash
 dotnet test windows/AgentWatch.Windows.sln
+pwsh windows/tests/install.Tests.ps1
+python3 -m unittest scripts/tests/test_windows_release.py
 ```
 
-Core và CLI build và test được trên macOS/Linux (`AGENTWATCH_DATA_DIR` thay DPAPI khi test); app WPF build được ở mọi nơi nhưng chỉ chạy trên Windows. Bản phát hành: tag `windows-vX.Y.Z` trên `main`, workflow `windows` build bản x64 và arm64 rồi tạo GitHub Release.
+Core và CLI build và test được trên macOS/Linux (`AGENTWATCH_DATA_DIR` thay DPAPI khi test); app WPF build được ở mọi nơi nhưng chỉ chạy trên Windows. Bản phát hành: tag `windows-vX.Y.Z` trên `main`, workflow `windows` build bản x64 và arm64 rồi tạo GitHub Release nháp; máy phát hành ký và công bố ([quy trình](../docs/releases.md#windows)).

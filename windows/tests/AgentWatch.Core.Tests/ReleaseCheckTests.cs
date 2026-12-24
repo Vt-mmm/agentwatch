@@ -27,12 +27,26 @@ public class ReleaseCheckTests
     }
 
     [Fact]
-    public void UpdaterRunsTheInstallerAndKeepsAFailureOnScreen()
+    public void UpdaterRunsThePackagedInstallerAndKeepsAFailureOnScreen()
     {
+        var app = Path.Combine(Path.GetTempPath(), "Bà O'Brien", "app");
+        var command = ReleaseCheck.UpdaterCommand(app, new Version(0, 1, 7));
         // The dialog passes it inside -Command "..." to powershell.exe.
-        Assert.DoesNotContain('"', ReleaseCheck.UpdaterCommand);
-        Assert.Contains(ReleaseCheck.InstallCommand, ReleaseCheck.UpdaterCommand);
-        Assert.Contains("Read-Host", ReleaseCheck.UpdaterCommand);
+        Assert.DoesNotContain('"', command);
+        Assert.Contains("O''Brien", command);
+        Assert.Contains("-ReleaseVersion 0.1.7", command);
+        Assert.Contains("Read-Host", command);
+    }
+
+    // A script fetched to be run is what an update must never depend on.
+    [Fact]
+    public void NoCommandDownloadsAScript()
+    {
+        foreach (var command in new[] { ReleaseCheck.UpdaterCommand("/app", new Version(0, 1, 7)), ReleaseCheck.InstallCommand("/app", new Version(0, 1, 7)), ReleaseCheck.SetupCommand("/app") })
+        {
+            Assert.DoesNotContain("irm", command);
+            Assert.DoesNotContain("http", command);
+        }
     }
 
     [Fact]

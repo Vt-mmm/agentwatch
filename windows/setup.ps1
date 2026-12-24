@@ -11,7 +11,8 @@ $base = if ($env:AGENTWATCH_SETUP_BASE) { $env:AGENTWATCH_SETUP_BASE } else { "h
 $distro = $env:PIAGENT_WSL_DISTRO
 # CI: no prompts, no password, no reboot, no dashboard window; WSL 1 allowed.
 $unattended = $env:PIAGENT_SETUP_UNATTENDED -eq "1"
-$command = "irm $base/setup.ps1 | iex"
+# A local folder is the copy packaged with Agent Watch (its "Sao chép lệnh thiết lập").
+$command = if ($base -match '^https?://') { "irm $base/setup.ps1 | iex" } else { "`$env:AGENTWATCH_SETUP_BASE='$($base -replace "'", "''")'; iex ([IO.File]::ReadAllText(`$env:AGENTWATCH_SETUP_BASE+'\setup.ps1'))" }
 $steps = 5
 
 function Write-Step([int]$Number, [string]$Text) { Write-Host ""; Write-Host "[$Number/$steps] $Text" -ForegroundColor Cyan }

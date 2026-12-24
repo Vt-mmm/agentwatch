@@ -33,7 +33,7 @@ public enum StudioInstallLocations {
 
     /// Pi hosts Agent Watch has been checked against. Piagent pins one of
     /// them (its peer dependency); the host it pins wins (`pinnedPiVersion`).
-    public static let supportedPiVersions: Set<String> = ["0.87.1", "1.3.0"]
+    public static let supportedPiVersions: Set<String> = ["0.87.1", "1.3.0", "1.10.0"]
 
     /// The Pi host version the Piagent install at `root` pins, when it is one
     /// Agent Watch supports (Piagent 1.33+ pins 1.3.0, earlier 0.87.1).

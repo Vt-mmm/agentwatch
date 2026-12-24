@@ -92,7 +92,7 @@ public static class PiagentWslBinding
 
     // Pi hosts Agent Watch was checked against; the one the installed Piagent
     // pins wins (Piagent 1.33+ pins 1.3.0, earlier 0.87.1).
-    public static readonly IReadOnlySet<string> SupportedPiVersions = new HashSet<string> { "0.87.1", "1.3.0" };
+    public static readonly IReadOnlySet<string> SupportedPiVersions = new HashSet<string> { "0.87.1", "1.3.0", "1.10.0" };
     public static bool AcceptsPi(string version, string pinned)
     {
         var want = pinned == "-" || pinned.Length == 0 ? "0.87.1" : pinned;

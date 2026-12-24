@@ -446,6 +446,8 @@ public class PiHostPinTests
     [Theory]
     [InlineData("0.87.1", "-", true)]
     [InlineData("1.3.0", "1.3.0", true)]
+    [InlineData("1.10.0", "1.10.0", true)]
+    [InlineData("1.10.0", "1.3.0", false)]
     [InlineData("0.87.1", "1.3.0", false)]
     [InlineData("1.3.0", "-", false)]
     [InlineData("9.9.9", "9.9.9", false)]

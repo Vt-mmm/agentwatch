@@ -506,6 +506,11 @@ private actor ManagedTransport: StudioHTTPTransport {
         try write(sdk.appendingPathComponent("package.json"), #"{"version":"1.3.0"}"#)
         XCTAssertNoThrow(try prepare())
         XCTAssertEqual(StudioInstallLocations.pinnedPiVersion(piagentRoot: runtime), "1.3.0")
+        // The next Piagent pins Pi 1.10.0.
+        try write(runtime.appendingPathComponent("package.json"), #"{"name":"@piagent/platform","version":"1.56.0","peerDependencies":{"@earendil-works/pi-coding-agent":"1.10.0"}}"#)
+        XCTAssertThrowsError(try prepare(), "Pi 1.3.0 under a Piagent that pins 1.10.0") { XCTAssertEqual($0 as? StudioCLIError, .unsupportedVersion) }
+        try write(sdk.appendingPathComponent("package.json"), #"{"version":"1.10.0"}"#)
+        XCTAssertNoThrow(try prepare())
         // A pin Agent Watch was not checked against is refused.
         try write(runtime.appendingPathComponent("package.json"), #"{"name":"@piagent/platform","version":"9.0.0","peerDependencies":{"@earendil-works/pi-coding-agent":"9.9.9"}}"#)
         try write(sdk.appendingPathComponent("package.json"), #"{"version":"9.9.9"}"#)

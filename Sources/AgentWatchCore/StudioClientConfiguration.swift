@@ -180,7 +180,7 @@ public enum StudioClientConfiguration {
     }
     public static func catalogModel(for model: StudioModel, piExecutable: URL) throws -> Data {
         let cli = piExecutable.resolvingSymlinksInPath()
-        // Tested Pi layouts (0.87.1, 1.3.0: pi-ai's catalog nested in the
+        // Tested Pi layouts (0.87.1, 1.3.0, 1.10.0: pi-ai's catalog nested in the
         // host); refuse guesses for another version's layout.
         let root = cli.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         guard StudioInstallLocations.acceptsPi(root, pinned: nil) else { throw StudioConfigurationError.missingCatalog }

@@ -164,7 +164,7 @@ Script tự làm:
 3. `ditto -c -k --keepParent` → `AgentWatchMac-0.2.0.zip`.
 4. Sign EdDSA bằng key trong Keychain.
 5. Tag + push + tạo GitHub Release + upload zip qua `gh`.
-6. Prepend entry vào `appcast.xml`, commit + push.
+6. Prepend entry vào `appcast.xml`, ký cả danh sách, commit + push. Không sửa tay `appcast.xml` sau bước này.
 
 User chạy bản cũ sẽ thấy popup update trong ≤1h, hoặc dùng menu Check for Updates ngay.
 

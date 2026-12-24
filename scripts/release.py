@@ -31,6 +31,13 @@ def sha(path):
     return digest.hexdigest()
 
 
+def sign_feed(feed, signer, public_key, *signer_options):
+    """Sign the finished feed in place; installed apps refuse it otherwise."""
+    run(str(signer), *signer_options, str(feed))
+    run("swift", "scripts/verify-update.swift", public_key, str(feed))
+    ET.parse(feed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
@@ -55,6 +62,8 @@ def main():
     directory = ROOT / "Releases" / version
     manifest_path = directory / "release.json"
     zip_path = directory / f"AgentWatchMac-{version}.zip"
+    derived = ROOT / ".build" / "upstream-release"
+    signer = derived / "SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
 
     def verify_signature(signature):
         run("swift", "scripts/verify-update.swift", public_key, signature, str(zip_path))
@@ -64,7 +73,6 @@ def main():
         assert not previous or int(build) > max(previous), "Build number must increase"
         assert not directory.exists(), "Artifact directory already exists; preserve it or choose a new version"
         directory.mkdir(parents=True)
-        derived = ROOT / ".build" / "upstream-release"
         archive = directory / "AgentWatchMac.xcarchive"
         run("xcodegen", "generate")
         with (directory / "build.log").open("w") as log:
@@ -79,6 +87,7 @@ def main():
         assert info["CFBundleShortVersionString"] == version and info["CFBundleVersion"] == build
         assert info["CFBundleIdentifier"] == "com.vtamm.claudewatch.ClaudeWatchMac"
         assert info["SUPublicEDKey"] == public_key
+        assert info["SURequireSignedFeed"] and info["SUVerifyUpdateBeforeExtraction"], "The app must require a signed feed"
         for binary in [app / "Contents/MacOS/AgentWatchMac", app / "Contents/Helpers/agentwatch"]:
             assert set(run("lipo", "-archs", str(binary), capture=True).split()) == {"arm64", "x86_64"}
         # A fixed certificate keeps the designated requirement stable, so Keychain
@@ -90,7 +99,6 @@ def main():
         shutil.copy2(app / "Contents/Helpers/agentwatch", directory / "agentwatch")
         run(str(directory / "agentwatch"), "--help")
         run("ditto", "-c", "-k", "--keepParent", str(app), str(zip_path))
-        signer = derived / "SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
         signature = run(str(signer), "-p", str(zip_path), capture=True)
         verify_signature(signature)
         manifest = {"version": version, "build": build, "source_revision": revision,
@@ -114,6 +122,7 @@ def main():
     expected_sums[manifest_path.name] = sha(manifest_path)
     assert (directory / "SHA256SUMS").read_text() == "".join(f"{digest}  {name}\n" for name, digest in expected_sums.items())
     verify_signature(manifest["signature"])
+    assert signer.is_file(), "Sparkle's sign_update is missing; the feed cannot be signed"
     assets = [zip_path, directory / "agentwatch", manifest_path, directory / "SHA256SUMS"]
     existing_tag = subprocess.run(["git", "rev-parse", "--verify", tag + "^{commit}"], cwd=ROOT, capture_output=True, text=True)
     if existing_tag.returncode:
@@ -145,6 +154,7 @@ def main():
     updated = source.replace("<language>en</language>\n", "<language>en</language>\n" + item, 1)
     ET.fromstring(updated)
     appcast.write_text(updated)
+    sign_feed(appcast, signer, public_key)
     run("git", "add", "appcast.xml")
     run("git", "commit", "-m", f"Publish Sparkle feed for {tag}")
     run("git", "push", "origin", "main")
